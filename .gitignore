@@ -1,0 +1,18 @@
+# Codexのローカル作業情報
+.agents/
+.codex/
+
+# ビルド成果物（OCI本体はGitHub Releasesで配布する）
+artifacts/*.tar
+artifacts/*.cdx.json
+artifacts/security-scan/
+artifacts/integration/integration-report.json
+
+# 統合テストが一時生成する管理者資格情報入りkubeconfig
+artifacts/integration/*.yaml
+
+# 一時ファイル
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
