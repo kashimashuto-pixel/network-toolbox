@@ -33,8 +33,10 @@ RUN apk add --no-cache \
       iproute2 \
       iputils \
       jq \
+      libnfs \
       mtr \
       netcat-openbsd \
+      nfs-utils \
       nmap \
       openssh-client \
       openssl \
@@ -54,11 +56,16 @@ RUN apk add --no-cache \
       unixodbc \
     && apk add --no-cache --virtual .python-build-deps \
       g++ \
+      libnfs-dev \
       python3-dev \
+      swig \
       unixodbc-dev \
     && CFLAGS="-O0" CXXFLAGS="-O0" pip3 install --no-cache-dir --break-system-packages \
       oracledb==2.5.1 \
+      libnfs==1.0.post4 \
       pyodbc==5.2.0 \
+    && sed -i '11,32cfrom . import _libnfs' /usr/lib/python3.12/site-packages/libnfs/libnfs.py \
+    && python3 -c "import libnfs; assert hasattr(libnfs, 'NFS')" \
     && apk del .python-build-deps \
     && adduser -S -D -H -u "${USER_UID}" -G root nettool \
     && mkdir -p /work /tmp \
@@ -99,6 +106,7 @@ COPY --chmod=0755 tools/netcheck.py /usr/local/bin/netcheck
 COPY --chmod=0755 tools/httpcheck.py /usr/local/bin/httpcheck
 COPY --chmod=0755 tools/tlscheck.py /usr/local/bin/tlscheck
 COPY --chmod=0755 tools/netwatch.py /usr/local/bin/netwatch
+COPY --chmod=0755 tools/nfscheck.py /usr/local/bin/nfscheck
 COPY config/odbcinst.ini /etc/odbcinst.ini
 COPY web /opt/network-toolbox-web
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md /usr/share/licenses/network-toolbox/

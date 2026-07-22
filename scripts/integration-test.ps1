@@ -104,7 +104,7 @@ function Stop-Group {
 
 try {
     # 厳密にこのテスト専用名だけを事前清掃する。
-    $known = @("nettool-it-dns","nettool-it-http","nettool-it-iperf","nettool-it-protocols","nettool-it-redis","nettool-it-postgres","nettool-it-mariadb","nettool-it-ldap","nettool-it-kafka","nettool-it-snmp","nettool-it-web","nettool-it-mssql","nettool-it-oracle","nettool-it-k3s")
+    $known = @("nettool-it-dns","nettool-it-http","nettool-it-iperf","nettool-it-protocols","nettool-it-redis","nettool-it-postgres","nettool-it-mariadb","nettool-it-ldap","nettool-it-kafka","nettool-it-snmp","nettool-it-nfs","nettool-it-web","nettool-it-mssql","nettool-it-oracle","nettool-it-k3s")
     foreach ($name in $known) { Remove-TestContainer $name }
     Remove-TestNetwork
     & $Podman network create --subnet 10.89.77.0/24 $Network | Out-Null
@@ -121,6 +121,8 @@ try {
     Start-TestContainer "nettool-it-ldap" @("docker.io/rroemhild/test-openldap:latest")
     Start-TestContainer "nettool-it-kafka" @("docker.io/redpandadata/redpanda:latest","redpanda","start","--overprovisioned","--smp","1","--memory","512M","--reserve-memory","0M","--node-id","0","--check=false","--kafka-addr","internal://0.0.0.0:9092","--advertise-kafka-addr","internal://nettool-it-kafka:9092")
     Start-TestContainer "nettool-it-snmp" @("-v","${serviceMount}:/tests:ro","--entrypoint","sh","docker.io/library/alpine:3.22","-c","apk add --no-cache net-snmp >/tmp/apk.log && snmpd -f -Lo -C -c /tests/snmpd.conf")
+    # ユーザー空間NFSサーバーを試験基盤として起動する。検査対象イメージは非rootのまま。
+    Start-TestContainer "nettool-it-nfs" @("docker.io/vasilev/nfs-ganesha:latest")
 
     Invoke-Test "サービス待受: DNS" { if (-not (Wait-Port "nettool-it-dns" 53 60)) { throw "DNS待受タイムアウト" } }
     Invoke-Test "サービス待受: HTTP" { if (-not (Wait-Port "nettool-it-http" 8081 60)) { throw "HTTP待受タイムアウト" } }
@@ -130,6 +132,7 @@ try {
     # rroemhild/test-openldap は非rootユーザーで 10389/TCP を使用する。
     Invoke-Test "サービス待受: LDAP" { if (-not (Wait-Port "nettool-it-ldap" 10389 120)) { throw "LDAP待受タイムアウト" } }
     Invoke-Test "サービス待受: SNMPコンテナ" { & $Podman ps --filter name=nettool-it-snmp --filter status=running --format '{{.Names}}' | Select-String nettool-it-snmp | Out-Null; if ($LASTEXITCODE -ne 0) { throw "SNMP停止" } }
+    Invoke-Test "サービス待受: NFS" { if (-not (Wait-Port "nettool-it-nfs" 2049 120)) { & $Podman logs nettool-it-nfs --tail 80; throw "NFS待受タイムアウト" } }
 
     Invoke-ToolTest "DNS: Podman --dnsとカスタムAレコード" @("dig","+short","custom.integration.test") @() @("--dns","10.89.77.53")
     Invoke-ToolTest "HTTP: httpcheck実サーバー" @("httpcheck","http://nettool-it-http:8081/","--json")
@@ -141,6 +144,7 @@ try {
     Invoke-ToolTest "Kafka: broker metadata" @("kcat","-b","nettool-it-kafka:9092","-L","-J")
     Invoke-ToolTest "LDAP: bindと検索" @("ldapsearch","-x","-LLL","-H","ldap://nettool-it-ldap:10389","-D","cn=admin,dc=planetexpress,dc=com","-w","GoodNewsEveryone","-b","dc=planetexpress,dc=com","(uid=leela)","dn")
     Invoke-ToolTest "SNMP: sysDescr取得" @("snmpget","-v2c","-c","public","nettool-it-snmp","1.3.6.1.2.1.1.1.0")
+    Invoke-ToolTest "NFS: exportとlibnfs直接アクセス" @("nfscheck","nettool-it-nfs","--exports","--url","nfs://nettool-it-nfs/export","--path","/","--json")
     Invoke-ToolTest "iperf3: 実スループット" @("iperf3","-c","nettool-it-iperf","-t","1","-J")
     Invoke-ToolTest "nmap: HTTPポート検出" @("nmap","-Pn","-p","8081","nettool-it-http")
     Invoke-ToolTest "netcat: HTTPポート接続" @("nc","-vz","-w","3","nettool-it-http","8081")

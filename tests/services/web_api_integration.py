@@ -19,6 +19,7 @@ CASES = [
     {"tool": "grpc", "target": "nettool-it-protocols:50051", "plaintext": True},
     {"tool": "kafka", "broker": "nettool-it-kafka:9092"},
     {"tool": "snmp", "host": "nettool-it-snmp", "community": "public", "oid": "1.3.6.1.2.1.1.1.0"},
+    {"tool": "nfs", "host": "nettool-it-nfs", "port": 2049, "exports": True, "url": "nfs://nettool-it-nfs/export", "path": "/"},
     {"tool": "ipcalc", "cidr": "192.0.2.10/24"},
     {"tool": "kubectl", "verb": "version"},
     {"tool": "oc", "verb": "version"},

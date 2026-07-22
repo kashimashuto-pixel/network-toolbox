@@ -7,9 +7,10 @@ Alpine LinuxをベースにしたOCI互換のネットワーク診断用コン�
 - DNS確認: `dig`、`nslookup`
 - ポート・通信確認: `nc`、`nmap`、`socat`、`iperf3`
 - パケットキャプチャ: `tcpdump`
+- NFS: `mount.nfs`、`mount.nfs4`、`showmount`、`nfsstat`、Python `libnfs`
 - その他: `ip`、`ss`、`ethtool`、`openssl`、`jq`、`ssh`
 - Python: Python 3、`psycopg2`、`PyMySQL`、`pyodbc`、`oracledb`、
-  `SQLAlchemy`、`requests`、`dnspython`、`PyYAML`
+  `SQLAlchemy`、`requests`、`dnspython`、`PyYAML`、`libnfs`
 - DBクライアント: `psql`、`pg_isready`、`mariadb`、`mariadb-admin`、`tsql`、
   `isql`、`sqlite3`
 - サービス診断: `grpcurl`、`ldapsearch`、`kcat`、`redis-cli`、`websocat`、
@@ -44,7 +45,7 @@ PostgreSQL、MariaDB、Microsoft SQL Server、Oracle Free、Redis、LDAP、Kafka
 CoreDNS、K3sなどの公式または公開テストイメージを取得するため、数GBの空き容量と
 インターネット接続が必要です。主な確認内容は次のとおりです。
 
-- DNS、HTTP、TCP、TLS、WHOIS、ping系、nmap、netcat、iperf3
+- DNS、HTTP、TCP、TLS、WHOIS、ping系、nmap、netcat、iperf3、NFS
 - gRPC、WebSocket、Redis、Kafka、LDAP、SNMP
 - `dbcheck`によるPostgreSQL、MariaDB、SQL Server、Oracleへの実クエリ
 - Web診断ポータルの認証済みAPIと、メニューから実行できる診断機能
@@ -167,6 +168,91 @@ Pod全体のDNSを変更せず、DNS診断一回ごとに問い合わせ先を�
 }
 ```
 
+## NFSの確認とマウント
+
+`mount.nfs`、`mount.nfs4`、`showmount`、`nfsstat`を収録しています。また、カーネルの
+mount権限を使わずNFSへアクセスするPython `libnfs`と、日本語診断コマンド
+`nfscheck`も利用できます。
+
+まず、rootlessのままDNS、2049/TCP、NFSv3 export一覧、NFSディレクトリ参照を確認します。
+
+```sh
+nfscheck nfs.example.com --exports --json
+nfscheck nfs.example.com \
+  --url nfs://nfs.example.com/export --path / --json
+```
+
+`showmount --exports`は主にNFSv3のmountdへ問い合わせます。NFSv4専用サーバーで一覧を
+取得できない場合でも、2049/TCPまたは`--url`の直接アクセスで確認してください。
+
+Pythonコードから読み取る例:
+
+```python
+import libnfs
+
+nfs = libnfs.NFS("nfs://nfs.example.com/export")
+print(nfs.listdir("/"))
+```
+
+### `mount.nfs`を直接使う場合
+
+Linuxのmountシステムコールには通常`CAP_SYS_ADMIN`とコンテナ内UID 0が必要です。
+この操作は本イメージの通常のrootless実行モードではありません。管理されたrootful環境で、
+ランタイムがmountを明示的に許可している場合に限り、次のように実行できます。
+
+```powershell
+podman run --rm -it `
+  --user 0 `
+  --cap-drop ALL --cap-add SYS_ADMIN `
+  localhost/network-toolbox:latest sh
+```
+
+```sh
+mkdir -p /work/nfs
+mount.nfs -o ro,vers=4.1 nfs.example.com:/export /work/nfs
+ls -la /work/nfs
+umount /work/nfs
+```
+
+rootless Podmanではユーザー名前空間やseccompなどの制約により、`--user 0`と`SYS_ADMIN`を
+指定してもカーネルmountは通常`Operation not permitted`で拒否されます。その場合はPython
+`libnfs`を使うか、Podman machine／ホスト側でNFSをマウントし、そのディレクトリを
+読み取り専用bind mountします。
+
+```powershell
+podman run --rm -v /host/nfs:/mnt/nfs:ro `
+  localhost/network-toolbox:latest ls -la /mnt/nfs
+```
+
+### OpenShift 4.20
+
+通常のOpenShift Podへ`SYS_ADMIN`を追加してPod内からmountする構成は推奨しません。
+NFS PersistentVolume/PersistentVolumeClaimをクラスタ側で作成し、Podへvolumeとして
+マウントしてください。例は`openshift/40-nfs-pv-pvc-example.yaml`です。
+
+```bash
+# ファイル内のNFS_SERVERと/export/pathを実環境値へ置換してから適用
+oc apply -f openshift/40-nfs-pv-pvc-example.yaml
+```
+
+DeploymentではPVCを次のように参照します。
+
+```yaml
+spec:
+  template:
+    spec:
+      containers:
+        - name: network-toolbox
+          volumeMounts:
+            - name: nfs
+              mountPath: /mnt/nfs
+              readOnly: true
+      volumes:
+        - name: nfs
+          persistentVolumeClaim:
+            claimName: network-toolbox-nfs
+```
+
 ## カスタムコマンドのヘルプ
 
 収録した自作コマンドは、引数なしまたは`--help`で日本語の説明、オプション、実行例を
@@ -179,6 +265,7 @@ netcheck --help
 httpcheck --help
 tlscheck --help
 netwatch --help
+nfscheck --help
 ```
 
 Podmanから確認する場合:
@@ -196,6 +283,7 @@ podman run --rm localhost/network-toolbox:latest tlscheck --help
 | `httpcheck` | HTTPステータス、リダイレクト、応答時間の確認 |
 | `tlscheck` | TLSバージョン、暗号、証明書期限、SANの確認 |
 | `netwatch` | TCP疎通の定期監視とJSONL／CSV記録 |
+| `nfscheck` | NFSのDNS、2049/TCP、export、Python直接アクセスを確認 |
 | `web` | 認証付きWeb診断ポータルの起動 |
 
 ## SQL／DB疎通確認
@@ -299,7 +387,7 @@ snmpget -v2c -c public 192.0.2.1 1.3.6.1.2.1.1.1.0
 - ping、tracepath、DNS、TCPポート
 - HTTP、TLS証明書、gRPC、WebSocket
 - PostgreSQL、MySQL/MariaDB、SQL Server、Oracle、SQLite
-- LDAP、Kafka、Redis、SNMP
+- LDAP、Kafka、Redis、SNMP、NFS
 - tcpdump、WHOIS、CIDR計算
 - kubectl、ocによる読み取り専用クラスタ情報
 
@@ -356,6 +444,7 @@ oc get route network-toolbox-web
 - 任意シェルや任意コマンドは実行不可
 - 許可済みツールごとに引数を検証
 - DBクエリは読み取り専用構文に限定
+- NFSは疎通、export、読み取り確認だけを許可し、Webからmountは実行しない
 - Web版kubectl/ocは許可リソースへの読み取り専用verbに限定
 - 最大30秒、出力最大64KiB、デフォルト同時4件
 - パスワードを監査ログへ記録しない
