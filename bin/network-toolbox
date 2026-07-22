@@ -17,6 +17,7 @@ case "${1:-sleep}" in
   httpcheck HTTPステータス・リダイレクト・応答時間を確認
   tlscheck  TLSバージョン・暗号・証明書期限・SANを確認
   netwatch  TCP疎通を定期監視しJSONL／CSVへ記録
+  nfscheck  NFSのTCP・export・Python libnfsアクセスを確認
   web       認証付きWeb診断ポータルをポート8080で起動
 
 各コマンドは、引数なしまたは --help で日本語の使い方を表示します。
@@ -39,8 +40,10 @@ EOF
   DB_PASSWORD='password' dbcheck postgresql --host db.example.com \
     --database appdb --user appuser
   NETTOOL_WEB_TOKEN='十分に長いランダム文字列' network-toolbox web
+  nfscheck nfs.example.com --exports --json
 
 tcpdumpにはNET_RAWとNET_ADMIN capabilityが必要です。
+mount.nfsによる実マウントには通常SYS_ADMINが必要です。OpenShiftではNFS PVCを使用してください。
 OpenShiftではopenshift/内のnettool-rootless SCCとDeploymentを使用してください。
 DB疎通確認はdbcheck --help、複数ポート確認はnetcheck --helpを参照してください。
 Web診断サーバーはnetwork-toolbox webで起動します（ポート8080）。

@@ -10,6 +10,8 @@
 |---|---|---|
 | Alpine Linuxおよびapkパッケージ | https://www.alpinelinux.org/ | パッケージごとに異なる |
 | grpcurl | https://github.com/fullstorydev/grpcurl | MIT License |
+| libnfs／libnfs-python | https://github.com/sahlberg/libnfs / https://github.com/sahlberg/libnfs-python | LGPL-2.1 |
+| nfs-utils | https://linux-nfs.org/ | GPL-2.0-only |
 | kubectl／Kubernetes | https://github.com/kubernetes/kubernetes | Apache License 2.0 |
 | oc／OpenShift Client | https://github.com/openshift/oc | Apache License 2.0 |
 | Pythonパッケージ | Python Package Index上の各プロジェクト | パッケージごとに異なる |

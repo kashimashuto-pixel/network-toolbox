@@ -9,7 +9,8 @@ from urllib.parse import urlparse
 
 HOST_RE=re.compile(r"^[A-Za-z0-9_.:%\-\[\]]{1,253}$")
 NAME_RE=re.compile(r"^[A-Za-z0-9_.:/@\-]{1,300}$")
-TOOLS=["ping","tracepath","dns","tcp","http","tls","db","grpc","ldap","kafka","redis","websocket","snmp","tcpdump","whois","ipcalc","kubectl","oc"]
+NFS_PATH_RE=re.compile(r"^/[A-Za-z0-9_.@/\-]{0,299}$")
+TOOLS=["ping","tracepath","dns","tcp","http","tls","db","grpc","ldap","kafka","redis","websocket","snmp","nfs","tcpdump","whois","ipcalc","kubectl","oc"]
 MAX_BODY=65536; MAX_OUTPUT=65536; MAX_TIMEOUT=30
 SEMAPHORE=threading.BoundedSemaphore(int(os.getenv("NETTOOL_WEB_CONCURRENCY","4")))
 COUNTERS={"requests":0,"success":0,"failed":0,"rejected":0}; LOCK=threading.Lock()
@@ -65,6 +66,10 @@ def build(payload):
         env=env_with("REDISCLI_AUTH",payload.get("password"))
     elif tool=="websocket": cmd=["websocat","-1",url(payload.get("url"),("ws","wss"))]; stdin=str(payload.get("message",""))+"\n"
     elif tool=="snmp": cmd=["snmpget" if not boolean(payload.get("walk")) else "snmpwalk","-v2c","-c",str(payload.get("community","public")),text(payload.get("host"),"host",HOST_RE),text(payload.get("oid","1.3.6.1.2.1.1.1.0"),"oid",re.compile(r"^[0-9.]{1,100}$"))]
+    elif tool=="nfs":
+        host=text(payload.get("host"),"host",HOST_RE); cmd=["nfscheck",host,"--port",str(integer(payload.get("port",2049),"port",1,65535)),"--timeout",str(timeout),"--json"]
+        if boolean(payload.get("exports")): cmd.append("--exports")
+        if payload.get("url"): cmd += ["--url",url(payload["url"],("nfs",)),"--path",text(payload.get("path","/"),"path",NFS_PATH_RE)]
     elif tool=="tcpdump":
         cmd=["tcpdump","-nn","-i",text(payload.get("interface","any"),"interface",re.compile(r"^[A-Za-z0-9_.-]{1,32}$")),"-c",str(integer(payload.get("count",10),"count",1,50))]
         expression=str(payload.get("filter","")).strip()

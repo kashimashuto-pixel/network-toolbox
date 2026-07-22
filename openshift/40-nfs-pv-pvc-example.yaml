@@ -1,0 +1,31 @@
+# 利用環境に合わせてNFS_SERVER、/export/path、容量を変更してください。
+# 静的PVを作成する権限がない場合は、クラスタ管理者へ作成を依頼してください。
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: network-toolbox-nfs
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - vers=4.1
+  nfs:
+    server: NFS_SERVER
+    path: /export/path
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: network-toolbox-nfs
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: ""
+  volumeName: network-toolbox-nfs
